@@ -1,0 +1,148 @@
+.calibration-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.calibration-group {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.calibration-label {
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.calibration-actions,
+.calibration-fields {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.calibration-actions {
+  flex-wrap: wrap;
+}
+
+.calibration-actions .button {
+  gap: 0.3rem;
+  padding-inline: 0.45rem;
+}
+
+.calibration-group > .button,
+.calibration-line-unit {
+  justify-self: start;
+  width: fit-content;
+}
+
+.calibration-panel .button--quiet[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.calibration-form {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.calibration-fields input.field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.calibration-fields select.field {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.calibration-fields .icon-button {
+  flex: 0 0 auto;
+}
+
+.calibration-save:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.calibration-candidates > legend {
+  margin-bottom: 0.55rem;
+}
+
+.calibration-candidate {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+
+.calibration-candidate[data-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.calibration-candidate-choice {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.42rem;
+  min-width: 0;
+  min-height: 2.4rem;
+  font-size: 0.79rem;
+  cursor: pointer;
+}
+
+.calibration-candidate-choice input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.calibration-scale {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.calibration-remove:hover {
+  color: var(--danger);
+}
+
+.calibration-deviations {
+  display: grid;
+  gap: 0.24rem;
+  max-height: 7.5rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.76rem;
+}
+
+.calibration-deviations li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.2rem 0.32rem 0.2rem 0;
+  color: var(--muted);
+}
+
+.calibration-deviations li > :last-child {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.calibration-place {
+  width: 100%;
+}
