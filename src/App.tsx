@@ -3,7 +3,7 @@ import {
   Plus, Redo2, RectangleHorizontal, ScanLine, Undo2, Upload,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { DragEvent, FormEvent } from 'react';
+import type { CSSProperties, DragEvent, FormEvent } from 'react';
 import { detectFloorplanOutline } from './detection/outline';
 import { getFloorplanScaleCmPerPixel } from './domain/model';
 import type { Floorplan, Furniture } from './domain/model';
@@ -15,6 +15,7 @@ import {
 } from './persistence';
 import type { ImportMode, ImportedArchive } from './persistence';
 import { useProject } from './project/useProject';
+import { LibraryResizer, libraryPanelId, loadLibraryWidth } from './ui/LibraryResizer';
 import { Modal } from './ui/Modal';
 
 const shapes = {
@@ -125,6 +126,9 @@ export function App() {
   const [fileBusy, setFileBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [workspaceRevision, setWorkspaceRevision] = useState(0);
+  const [libraryWidth, setLibraryWidth] = useState(loadLibraryWidth);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const libraryRef = useRef<HTMLElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const filesMenu = useRef<HTMLDetailsElement>(null);
@@ -322,8 +326,13 @@ export function App() {
         </div>
       </header>
 
-      <div className={`app-content ${plan ? 'app-content--plan' : ''}`} aria-busy={isLoading}>
-        <aside className="library" aria-label="项目素材">
+      <div
+        className={`app-content ${plan ? 'app-content--plan' : ''}`}
+        ref={layoutRef}
+        style={libraryWidth === null ? undefined : { '--library-preferred-width': `${libraryWidth}px` } as CSSProperties}
+        aria-busy={isLoading}
+      >
+        <aside className="library" id={libraryPanelId} ref={libraryRef} aria-label="项目素材">
           <section className="library-section plan-library">
             <div className="library-heading">
               <h2>平面图</h2>
@@ -370,6 +379,10 @@ export function App() {
             )}
           </section>
         </aside>
+        <LibraryResizer
+          layoutRef={layoutRef} libraryRef={libraryRef} hasFloorplan={!!plan}
+          preferredWidth={libraryWidth} onWidthChange={setLibraryWidth}
+        />
 
         {plan ? (
           <PlanWorkspace

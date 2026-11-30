@@ -193,16 +193,25 @@ h1, h2, h3, p { margin: 0; }
 .files-menu-items button:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
 
 .app-content {
+  --library-default-width: 264px;
+  --library-min-width: 180px;
+  --library-max-width: 600px;
+  --library-divider-width: 10px;
+  --workspace-min-width: 332px;
+  --inspector-width: 0px;
+  --library-available-width: calc(100% - var(--library-divider-width) - var(--workspace-min-width) - var(--inspector-width));
+  --library-column: clamp(var(--library-min-width), var(--library-preferred-width, var(--library-default-width)), min(var(--library-max-width), var(--library-available-width)));
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  grid-template-areas: "library workspace";
+  grid-template-columns: var(--library-column) var(--library-divider-width) minmax(0, 1fr);
+  grid-template-areas: "library divider workspace";
 }
 
 .app-content--plan {
-  grid-template-columns: 240px minmax(0, 1fr) 286px;
-  grid-template-areas: "library workspace inspector";
+  --inspector-width: 286px;
+  grid-template-columns: var(--library-column) var(--library-divider-width) minmax(0, 1fr) var(--inspector-width);
+  grid-template-areas: "library divider workspace inspector";
 }
 
 .library {
@@ -212,8 +221,31 @@ h1, h2, h3, p { margin: 0; }
   overflow: hidden auto;
   scrollbar-gutter: stable;
   background: var(--surface);
-  border-right: 1px solid var(--border);
 }
+
+.library-resizer {
+  position: relative;
+  grid-area: divider;
+  border-inline-start: 1px solid var(--border);
+  background: var(--canvas);
+  cursor: col-resize;
+  touch-action: none;
+}
+.library-resizer::after {
+  content: '';
+  position: absolute;
+  top: 97px;
+  left: 50%;
+  width: 3px;
+  height: 32px;
+  border-radius: 4px;
+  background: #a6a4c3;
+  transform: translateX(-50%);
+}
+.library-resizer:is(:hover, :focus-visible, .is-resizing) { background: var(--accent-soft); }
+.library-resizer:is(:hover, :focus-visible, .is-resizing)::after { background: var(--accent); }
+.library-resizer:focus-visible { outline-offset: -2px; }
+.app-content:has(.library-resizer.is-resizing) { user-select: none; }
 
 .library-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 21px 20px 21px 16px; }
 .library-section + .library-section { border-top: 1px solid var(--border); }
@@ -369,9 +401,20 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .plan-viewport { position: absolute; inset: 0; padding: 23px; }
-.plan-viewport-inner { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
+.plan-viewport-inner {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  container-type: size;
+}
 .plan-image {
   display: block;
+  width: min(100%, calc(100cqh * var(--plan-image-ratio)));
+  height: auto;
+  aspect-ratio: var(--plan-image-ratio);
   overflow: visible;
   background: #fff;
   box-shadow: 0 0 0 1px #48446720, 0 8px 26px #2e285323;
@@ -546,8 +589,12 @@ input:disabled, select:disabled { opacity: 0.55; }
 }
 
 @media (min-width: 701px) and (max-width: 1000px) {
-  .app-content { grid-template-columns: 195px minmax(0, 1fr); }
-  .app-content--plan { grid-template-areas: "library workspace" "library inspector"; }
+  .app-content { --library-default-width: 224px; }
+  .app-content--plan {
+    --inspector-width: 0px;
+    grid-template-columns: var(--library-column) var(--library-divider-width) minmax(0, 1fr);
+    grid-template-areas: "library divider workspace" "library divider inspector";
+  }
   .panel { border-top: 1px solid var(--border); border-left: 0; }
   .workspace-stage { min-height: clamp(370px, 57dvh, 650px); }
 }
@@ -565,6 +612,7 @@ input:disabled, select:disabled { opacity: 0.55; }
   .storage-status { position: absolute; top: 100%; right: 0; padding: 4px 8px; background: var(--surface); }
   .app-content { grid-template-columns: minmax(0, 1fr); grid-template-areas: "workspace" "library"; }
   .app-content--plan { grid-template-areas: "workspace" "inspector" "library"; }
+  .library-resizer { display: none; }
   .workspace-heading { min-height: 55px; padding: 8px 10px; gap: 6px; }
   .workspace-title { gap: 4px; }
   .workspace-title h1 { font-size: 1rem; }

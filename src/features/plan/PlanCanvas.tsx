@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, PointerEvent, RefObject } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, RefObject } from 'react';
 import {
   distance,
   fitImage,
@@ -291,7 +291,7 @@ export function PlanCanvas({
           <svg
             ref={svgRef}
             className={`plan-image ${crosshair ? 'plan-image--crosshair' : ''}`}
-            style={{ width: image.width * fit.scale, height: image.height * fit.scale }}
+            style={{ '--plan-image-ratio': image.width / image.height } as CSSProperties}
             viewBox={`0 0 ${image.width} ${image.height}`}
             aria-label="平面图画布"
             tabIndex={0}
