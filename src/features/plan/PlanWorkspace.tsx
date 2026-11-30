@@ -1,4 +1,4 @@
-import { Check, Crosshair, Layers2, Pencil, Ruler, Trash2, X } from 'lucide-react';
+import { Check, Crosshair, Layers2, Pencil, RotateCcw, RotateCw, Ruler, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { distance, isSimplePolygon, lineScaleCmPerPixel } from '../../domain/geometry';
 import type { Point } from '../../domain/geometry';
@@ -11,6 +11,7 @@ import { measurementLabel, PlanCanvas } from './PlanCanvas';
 import type { PlanMode, PlanView } from './types';
 
 type Segment = Pick<Measurement, 'start' | 'end'>;
+type PlacementUpdate = Partial<Pick<FurniturePlacement, 'position' | 'rotationDeg'>>;
 
 interface WorkspaceProps {
   plan: Floorplan;
@@ -23,10 +24,11 @@ interface WorkspaceProps {
   onRename: () => void;
 }
 
-function PlacementPanel({ placement, label, onRotate, onRemove }: {
+function PlacementPanel({ placement, label, onRotate, onTurn, onRemove }: {
   placement: FurniturePlacement;
   label: string;
   onRotate: (rotationDeg: number) => void;
+  onTurn: (degrees: number) => void;
   onRemove: () => void;
 }) {
   function saveRotation(input: HTMLInputElement) {
@@ -41,24 +43,32 @@ function PlacementPanel({ placement, label, onRotate, onRemove }: {
   return (
     <section className="panel-section">
       <h3 className="placed-name">{label}</h3>
-      <label className="field">
-        <span>旋转角度</span>
-        <span className="input-with-unit">
-          <input
-            key={placement.rotationDeg}
-            type="number" step="any" defaultValue={placement.rotationDeg}
-            onBlur={(event) => saveRotation(event.currentTarget)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-              if (event.key === 'Escape') {
-                event.currentTarget.value = String(placement.rotationDeg);
-                event.currentTarget.blur();
-              }
-            }}
-          />
-          <span>°</span>
-        </span>
-      </label>
+      <div className="rotation-controls" role="group" aria-label="家具旋转">
+        <label className="field">
+          <span>旋转角度</span>
+          <span className="input-with-unit">
+            <input
+              key={placement.rotationDeg}
+              type="number" step="any" defaultValue={placement.rotationDeg}
+              onBlur={(event) => saveRotation(event.currentTarget)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+                if (event.key === 'Escape') {
+                  event.currentTarget.value = String(placement.rotationDeg);
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <span>°</span>
+          </span>
+        </label>
+        <button className="button" type="button" title="逆时针旋转 90°" aria-label="逆时针旋转 90°" onClick={() => onTurn(-90)}>
+          <RotateCcw size={16} /> 90°
+        </button>
+        <button className="button" type="button" title="顺时针旋转 90°" aria-label="顺时针旋转 90°" onClick={() => onTurn(90)}>
+          <RotateCw size={16} /> 90°
+        </button>
+      </div>
       <button className="button button--quiet button--danger" onClick={onRemove}>
         <Trash2 size={15} /> 移出平面图
       </button>
@@ -66,12 +76,13 @@ function PlacementPanel({ placement, label, onRotate, onRemove }: {
   );
 }
 
-function LayoutPanel({ plan, scale, selected, selectedFurniture, onRotate, onRemove, onRemoveMeasurement }: {
+function LayoutPanel({ plan, scale, selected, selectedFurniture, onRotate, onTurn, onRemove, onRemoveMeasurement }: {
   plan: Floorplan;
   scale: number;
   selected: FurniturePlacement | undefined;
   selectedFurniture: Furniture | undefined;
   onRotate: (rotation: number) => void;
+  onTurn: (degrees: number) => void;
   onRemove: () => void;
   onRemoveMeasurement: (id: string) => void;
 }) {
@@ -79,7 +90,7 @@ function LayoutPanel({ plan, scale, selected, selectedFurniture, onRotate, onRem
     <aside className="panel inspector" aria-label="摆放工具">
       <div className="panel-heading"><h2>摆放</h2></div>
       {selected && selectedFurniture && (
-        <PlacementPanel key={selected.id} placement={selected} label={selectedFurniture.label} onRotate={onRotate} onRemove={onRemove} />
+        <PlacementPanel key={selected.id} placement={selected} label={selectedFurniture.label} onRotate={onRotate} onTurn={onTurn} onRemove={onRemove} />
       )}
       <section className="panel-section placement-list">
         <h3><Ruler size={16} /> 测量</h3>
@@ -224,11 +235,11 @@ export function PlanWorkspace({ plan, furniture, view, placingId, onView, onCanc
     changeMode('select');
   }
 
-  function changePlacement(id: string, update: Partial<Pick<FurniturePlacement, 'position' | 'rotationDeg'>>) {
+  function changePlacement(id: string, update: PlacementUpdate | ((placement: FurniturePlacement) => PlacementUpdate)) {
     onUpdate((current) => {
       const item = current.placements.find((placement) => placement.id === id);
       if (!item) return current;
-      const next = { ...item, ...update };
+      const next = { ...item, ...(typeof update === 'function' ? update(item) : update) };
       if (next.rotationDeg === item.rotationDeg && next.position.x === item.position.x && next.position.y === item.position.y) return current;
       return { ...current, placements: current.placements.map((placement) => placement.id === id ? next : placement) };
     });
@@ -283,6 +294,7 @@ export function PlanWorkspace({ plan, furniture, view, placingId, onView, onCanc
             segmentStart={segmentStart} pendingLine={pendingLine}
             onCanvasPoint={onPoint} onFinishOutline={finishOutline} onOutlineChange={updateOutline}
             onSelectPlacement={setSelectedId} onMovePlacement={(id, point) => changePlacement(id, { position: point })}
+            onRotatePlacement={(id, rotationDeg) => changePlacement(id, { rotationDeg })}
           />
         </div>
         <div className="workspace-footer">
@@ -326,6 +338,7 @@ export function PlanWorkspace({ plan, furniture, view, placingId, onView, onCanc
         <LayoutPanel
           plan={plan} scale={scale} selected={selected} selectedFurniture={selectedFurniture}
           onRotate={(rotationDeg) => selected && changePlacement(selected.id, { rotationDeg })}
+          onTurn={(degrees) => selected && changePlacement(selected.id, ({ rotationDeg }) => ({ rotationDeg: rotationDeg + degrees }))}
           onRemove={removePlacement}
           onRemoveMeasurement={(id) => onUpdate((current) => ({ ...current, measurements: current.measurements.filter((measurement) => measurement.id !== id) }))}
         />

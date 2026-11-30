@@ -246,10 +246,10 @@ export function App() {
     const id = crypto.randomUUID();
     commit((previous) => {
       const labels = new Set(previous.furniture.map(({ label }) => label));
-      const base = `${item.label} 副本`;
-      let label = base;
-      let suffix = 2;
-      while (labels.has(label)) label = `${base} ${suffix++}`;
+      const prefix = `${item.label} #`;
+      let suffix = 1;
+      while (labels.has(`${prefix}${suffix}`)) suffix += 1;
+      const label = `${prefix}${suffix}`;
       return { ...previous, furniture: [...previous.furniture, { ...item, id, label }] };
     });
   }

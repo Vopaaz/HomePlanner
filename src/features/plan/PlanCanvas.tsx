@@ -10,6 +10,8 @@ import type { Point, Size } from '../../domain/geometry';
 import { getFurnitureDrawingParts } from '../../domain/furniture';
 import type { BasicFurnitureGeometry, Floorplan, Furniture, FurniturePlacement, Measurement } from '../../domain/model';
 import { formatNumber } from '../../ui/format';
+import { RotationHandle } from './RotationHandle';
+import { advanceRotation, beginRotation } from './rotation';
 import type { PlanMode, PlanView } from './types';
 
 type Segment = Pick<Measurement, 'start' | 'end'>;
@@ -30,11 +32,13 @@ interface CanvasProps {
   onOutlineChange: (points: Point[]) => void;
   onSelectPlacement: (id: string | null) => void;
   onMovePlacement: (id: string, point: Point) => void;
+  onRotatePlacement: (id: string, rotationDeg: number) => void;
 }
 
 type Drag =
   | { kind: 'placement'; id: string; from: Point; offset: Point; point: Point }
-  | { kind: 'vertex'; index: number; from: Point; point: Point };
+  | { kind: 'vertex'; index: number; from: Point; point: Point }
+  | { kind: 'rotation'; id: string; from: Point; rotation: ReturnType<typeof beginRotation> };
 
 function useSize(ref: RefObject<HTMLDivElement | null>): Size {
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
@@ -132,7 +136,7 @@ const directions: Record<string, Point> = {
 
 export function PlanCanvas({
   plan, furniture, scale, view, mode, selectedId, placingItem, outlineDraft, segmentStart, pendingLine,
-  onCanvasPoint, onFinishOutline, onOutlineChange, onSelectPlacement, onMovePlacement,
+  onCanvasPoint, onFinishOutline, onOutlineChange, onSelectPlacement, onMovePlacement, onRotatePlacement,
 }: CanvasProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -140,6 +144,7 @@ export function PlanCanvas({
   const [hover, setHover] = useState<Point | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
+  const captureTarget = useRef<Element | null>(null);
   const { image } = plan;
   const fit = fitImage(image, size);
   const cssPx = fit ? 1 / fit.scale : 1;
@@ -163,35 +168,53 @@ export function PlanCanvas({
     onOutlineChange(plan.outline.map((vertex, position) => position === index ? point : vertex));
   }
 
-  function startDrag(event: PointerEvent, next: Drag) {
-    if (event.button !== 0 || !event.isPrimary) return;
+  function startDrag(event: PointerEvent, next: Drag, target: Element | null = svgRef.current) {
+    if (event.button !== 0 || !event.isPrimary || !target) return;
     event.stopPropagation();
-    svgRef.current?.setPointerCapture(event.pointerId);
+    target.setPointerCapture(event.pointerId);
+    captureTarget.current = target;
     dragRef.current = next;
     setDrag(next);
   }
 
-  function dragPosition(action: Drag, raw: Point): Point {
+  function dragPosition(action: Exclude<Drag, { kind: 'rotation' }>, raw: Point): Point {
     return action.kind === 'placement'
       ? clamp({ x: raw.x + action.offset.x, y: raw.y + action.offset.y })
       : clamp(raw);
   }
 
-  function onPointerMove(event: PointerEvent<SVGSVGElement>) {
-    if (!event.isPrimary) return;
-    const raw = fromPointer(event);
-    setHover(clamp(raw));
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
     const current = dragRef.current;
-    if (current) setDrag({ ...current, point: dragPosition(current, raw) });
+    if (!event.isPrimary || (!current && !crosshair)) return;
+    const raw = fromPointer(event);
+    if (crosshair && event.target instanceof Node && svgRef.current?.contains(event.target)) setHover(clamp(raw));
+    if (!current) return;
+    const next = current.kind === 'rotation'
+      ? { ...current, rotation: advanceRotation(current.rotation, raw, 4 * cssPx) }
+      : { ...current, point: dragPosition(current, raw) };
+    dragRef.current = next;
+    setDrag(next);
   }
 
-  function finishDrag(event: PointerEvent<SVGSVGElement>) {
+  function clearDrag() {
+    dragRef.current = null;
+    captureTarget.current = null;
+    setDrag(null);
+  }
+
+  function finishDrag(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary) return;
     const current = dragRef.current;
-    dragRef.current = null;
-    setDrag(null);
+    clearDrag();
     if (!current) return;
     const raw = fromPointer(event);
+    if (current.kind === 'rotation') {
+      const { rotationDeg, turns } = advanceRotation(current.rotation, raw, 4 * cssPx);
+      if ((turns !== 0 || distance(current.from, raw) >= 1.5 * cssPx) && rotationDeg !== current.rotation.initialDeg) {
+        onRotatePlacement(current.id, rotationDeg);
+      }
+      return;
+    }
     if (distance(current.from, raw) < 1.5 * cssPx) return;
     const point = dragPosition(current, raw);
     if (current.kind === 'placement') onMovePlacement(current.id, point);
@@ -207,10 +230,17 @@ export function PlanCanvas({
     onMove(clamp({ x: point.x + direction.x * amount, y: point.y + direction.y * amount }));
   }
 
+  function positionOf(placement: FurniturePlacement): Point {
+    return drag?.kind === 'placement' && drag.id === placement.id ? drag.point : placement.position;
+  }
+
+  function rotationOf(placement: FurniturePlacement): number {
+    return drag?.kind === 'rotation' && drag.id === placement.id ? drag.rotation.rotationDeg : placement.rotationDeg;
+  }
+
   function renderPlacement(placement: FurniturePlacement, cmPerPixel: number) {
     const item = furnitureById.get(placement.furnitureId);
     if (!item) return null;
-    const position = drag?.kind === 'placement' && drag.id === placement.id ? drag.point : placement.position;
     return (
       <g
         key={placement.id}
@@ -233,7 +263,7 @@ export function PlanCanvas({
         onKeyDown={(event) => nudge(event, placement.position, (point) => onMovePlacement(placement.id, point))}
       >
         <title>{item.label}</title>
-        <FurnitureMark item={item} position={position} rotationDeg={placement.rotationDeg} cmPerPixel={cmPerPixel} labelSize={12 * cssPx} />
+        <FurnitureMark item={item} position={positionOf(placement)} rotationDeg={rotationOf(placement)} cmPerPixel={cmPerPixel} labelSize={12 * cssPx} />
       </g>
     );
   }
@@ -244,10 +274,19 @@ export function PlanCanvas({
   const lineMode = mode === 'calibration-line' || mode === 'measure';
   const canDrawSegment = lineMode && !pendingLine;
   const crosshair = drawing || canDrawSegment || mode === 'place';
+  const selected = mode === 'select' && plan.placements.find(({ id }) => id === selectedId);
+  const rotationItem = selected && furnitureById.get(selected.furnitureId);
 
   return (
     <div className="plan-viewport">
-      <div className="plan-viewport-inner" ref={viewport}>
+      <div
+        className="plan-viewport-inner"
+        ref={viewport}
+        onPointerMove={onPointerMove}
+        onPointerUp={finishDrag}
+        onPointerCancel={(event) => { if (event.isPrimary) clearDrag(); }}
+        onLostPointerCapture={(event) => { if (event.target === captureTarget.current) clearDrag(); }}
+      >
         {fit && (
           <svg
             ref={svgRef}
@@ -269,12 +308,6 @@ export function PlanCanvas({
                   onCanvasPoint(point);
                 }
               }
-            }}
-            onPointerMove={onPointerMove}
-            onPointerUp={finishDrag}
-            onLostPointerCapture={() => {
-              dragRef.current = null;
-              setDrag(null);
             }}
             onPointerLeave={() => setHover(null)}
             onKeyDown={(event) => {
@@ -374,6 +407,20 @@ export function PlanCanvas({
               />
             )}
           </svg>
+        )}
+        {fit && view === 'layout' && scale && selected && rotationItem && (
+          <RotationHandle
+            item={rotationItem} center={positionOf(selected)} rotationDeg={rotationOf(selected)}
+            cmPerPixel={scale} fit={fit} viewport={size}
+            onStart={(event) => {
+              const from = fromPointer(event);
+              startDrag(event, {
+                kind: 'rotation', id: selected.id, from,
+                rotation: beginRotation(selected.position, from, selected.rotationDeg),
+              }, event.currentTarget);
+            }}
+            onRotate={(degrees) => onRotatePlacement(selected.id, degrees)}
+          />
         )}
       </div>
     </div>
