@@ -3,7 +3,20 @@ import type {
   BasicFurnitureGeometry,
   CompositePart,
   Furniture,
+  Project,
 } from './model.ts'
+
+export function removeFurniture(project: Project, id: string): Project {
+  const furniture = project.furniture.filter((item) => item.id !== id)
+  if (furniture.length === project.furniture.length) return project
+
+  const floorplans = project.floorplans.map((plan) => {
+    const placements = plan.placements.filter(({ furnitureId }) => furnitureId !== id)
+    return placements.length === plan.placements.length ? plan : { ...plan, placements }
+  })
+
+  return { ...project, furniture, floorplans }
+}
 
 export function snapshotGeometry(item: BasicFurnitureGeometry): BasicFurnitureGeometry {
   if (item.shape === 'circle') return { shape: item.shape, diameterCm: item.diameterCm }

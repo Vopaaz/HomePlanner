@@ -295,7 +295,9 @@ h1, h2, h3, p { margin: 0; }
 .new-furniture:hover:not(:disabled) { border-color: #c6bdfd; background: var(--accent-soft); }
 .furniture-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 1px;
   min-height: 42px;
   padding: 2px;
@@ -303,15 +305,17 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 8px;
 }
 .furniture-row.is-placing { border-color: #d9d2fd; background: var(--accent-soft); }
-.furniture-edit { flex: 1; padding: 0 4px; }
+.furniture-edit { flex: 1 0 80px; padding: 0 4px; }
 .furniture-edit:hover { color: var(--accent); }
 .furniture-icon { display: grid; place-items: center; width: 29px; height: 29px; flex: 0 0 29px; border-radius: 7px; }
 .shape-rectangle { background: #eeeafd; color: #6053b7; }
 .shape-circle { background: #e5f4ed; color: #1f795f; }
 .shape-composite { background: #f9edee; color: #a54962; }
-.furniture-row > .icon-button { width: 28px; min-width: 28px; min-height: 34px; }
-.furniture-row > .place-button:not(:disabled) { color: var(--accent); }
-.furniture-row > .place-button:disabled { opacity: 1; color: var(--green); }
+.furniture-actions { display: flex; gap: 1px; }
+.furniture-actions > .icon-button { width: 28px; min-width: 28px; min-height: 34px; }
+.furniture-actions > .place-button:not(:disabled) { color: var(--accent); }
+.furniture-actions > .place-button:disabled { opacity: 1; color: var(--green); }
+.furniture-actions > .delete-button:is(:hover, :focus-visible) { color: var(--danger); background: #f9edee; }
 
 .workspace {
   grid-area: workspace;
@@ -566,6 +570,7 @@ input:disabled, select:disabled { opacity: 0.55; }
 .modal-heading h2 { font-size: 1.13rem; }
 .modal-body { display: grid; gap: 13px; padding: 18px 20px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.delete-furniture-prompt { overflow-wrap: anywhere; }
 
 .toast {
   position: fixed;

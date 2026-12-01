@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { removeFurniture } from '../domain/furniture.ts'
 import type { Project } from '../domain/model.ts'
 import {
   decodeImport,
@@ -92,6 +93,26 @@ test('import rejects duplicate or dangling placements on the same plan', () => {
   assert.throws(() => decodeImport(encodeProject(project)), { code: 'invalid-file' })
   project.floorplans[0].placements[1].furnitureId = 'missing'
   assert.throws(() => decodeImport(encodeProject(project)), { code: 'invalid-file' })
+})
+
+test('deleting furniture clears its placements from every plan and leaves a valid project', () => {
+  const project = sampleProject()
+  const [first] = project.floorplans
+  const [desk, arrangement] = first.placements
+  const second = { ...first, id: 'second-plan', placements: [desk] }
+  project.floorplans.push(second)
+
+  const updated = removeFurniture(project, desk.furnitureId)
+
+  assert.deepEqual(updated.furniture, [project.furniture[1]])
+  assert.deepEqual(updated.floorplans, [
+    { ...first, placements: [arrangement] },
+    { ...second, placements: [] },
+  ])
+  assert.equal(updated.activeFloorplanId, project.activeFloorplanId)
+  assert.deepEqual(first.placements, [desk, arrangement])
+  assert.deepEqual(second.placements, [desk])
+  assert.deepEqual(decodeImport(encodeProject(updated)), { kind: 'project', project: updated })
 })
 
 test('full append remaps incoming IDs and all their references', () => {

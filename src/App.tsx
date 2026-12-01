@@ -1,10 +1,11 @@
 import {
   Armchair, Check, ChevronDown, Circle, Copy, Download, FileImage, FileUp, FolderDown, Layers2,
-  Plus, Redo2, RectangleHorizontal, ScanLine, Undo2, Upload,
+  Plus, Redo2, RectangleHorizontal, ScanLine, Trash2, Undo2, Upload,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, FormEvent } from 'react';
 import { detectFloorplanOutline } from './detection/outline';
+import { removeFurniture } from './domain/furniture';
 import { getFloorplanScaleCmPerPixel } from './domain/model';
 import type { Floorplan, Furniture } from './domain/model';
 import { FurnitureEditor } from './features/furniture/FurnitureEditor';
@@ -121,6 +122,7 @@ export function App() {
   const [view, setView] = useState<PlanView>('layout');
   const [placingId, setPlacingId] = useState<string | null>(null);
   const [editingItem, setEditingItem] = useState<Furniture | null | undefined>(undefined);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [incoming, setIncoming] = useState<ImportedArchive | null>(null);
   const [fileBusy, setFileBusy] = useState(false);
@@ -136,6 +138,10 @@ export function App() {
   const plan = project.floorplans.find(({ id }) => id === project.activeFloorplanId);
   const scale = plan && getFloorplanScaleCmPerPixel(plan);
   const usedFurnitureIds = new Set(plan?.placements.map(({ furnitureId }) => furnitureId));
+  const deletingItem = project.furniture.find(({ id }) => id === deletingId);
+  const affectedPlacements = deletingItem ? project.floorplans.reduce((count, { placements }) => (
+    count + placements.filter(({ furnitureId }) => furnitureId === deletingItem.id).length
+  ), 0) : 0;
 
   function announce(text: string, error = false) {
     setMessage({ text, error });
@@ -258,6 +264,13 @@ export function App() {
     });
   }
 
+  function deleteFurniture(id: string) {
+    commit((previous) => removeFurniture(previous, id));
+    setPlacingId((current) => current === id ? null : current);
+    setDeletingId(null);
+    announce('已删除家具，可撤销');
+  }
+
   function startPlacement(id: string) {
     if (!scale || usedFurnitureIds.has(id)) return;
     setView('layout');
@@ -366,12 +379,15 @@ export function App() {
                       <button className="furniture-edit" title={`编辑 ${item.label}`} aria-label={`编辑 ${item.label}`} onClick={() => setEditingItem(item)}>
                         <span className={`furniture-icon ${className}`}><Icon size={17} /></span><span>{item.label}</span>
                       </button>
-                      <button className="icon-button duplicate-button" title="复制家具" aria-label={`复制 ${item.label}`} onClick={() => duplicateFurniture(item)}><Copy size={15} /></button>
-                      {scale && (
-                        <button className="icon-button place-button" title={placed ? '已摆放' : '摆放家具'} disabled={placed}
-                          aria-label={placed ? `已摆放 ${item.label}` : `摆放 ${item.label}`}
-                          onClick={() => startPlacement(item.id)}>{placed ? <Check size={16} /> : <Plus size={17} />}</button>
-                      )}
+                      <div className="furniture-actions">
+                        <button className="icon-button duplicate-button" title="复制家具" aria-label={`复制 ${item.label}`} onClick={() => duplicateFurniture(item)}><Copy size={15} /></button>
+                        <button className="icon-button delete-button" title="删除家具" aria-label={`删除 ${item.label}`} onClick={() => setDeletingId(item.id)}><Trash2 size={15} aria-hidden="true" /></button>
+                        {scale && (
+                          <button className="icon-button place-button" title={placed ? '已摆放' : '摆放家具'} disabled={placed}
+                            aria-label={placed ? `已摆放 ${item.label}` : `摆放 ${item.label}`}
+                            onClick={() => startPlacement(item.id)}>{placed ? <Check size={16} /> : <Plus size={17} />}</button>
+                        )}
+                      </div>
                     </li>
                   );
                 })}
@@ -404,6 +420,18 @@ export function App() {
       }} />
       {editingItem !== undefined && (
         <FurnitureEditor item={editingItem} furniture={project.furniture} onClose={() => setEditingItem(undefined)} onSave={saveFurniture} />
+      )}
+      {deletingItem && (
+        <Modal title="删除家具" onClose={() => setDeletingId(null)}>
+          <div className="modal-body">
+            <p className="delete-furniture-prompt">确定删除「{deletingItem.label}」吗？</p>
+            {affectedPlacements > 0 && <p>此操作会同时移除各平面图中这件家具的 {affectedPlacements} 处摆放。</p>}
+          </div>
+          <div className="modal-actions">
+            <button className="button button--quiet" type="button" autoFocus onClick={() => setDeletingId(null)}>取消</button>
+            <button className="button button--danger" type="button" onClick={() => deleteFurniture(deletingItem.id)}>删除</button>
+          </div>
+        </Modal>
       )}
       {renaming && plan && (
         <RenamePlan plan={plan} onClose={() => setRenaming(false)} onSave={(label) => {
